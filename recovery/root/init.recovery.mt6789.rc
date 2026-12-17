@@ -26,9 +26,7 @@ on init
     insmod /lib/modules/touch/adaptive-ts.ko
     insmod /lib/modules/touch/focaltech_ft3683g.ko
     insmod /lib/modules/touch/chipsemi_chsc5xxx_old.ko
-    insmod /lib/modules/touch/tui-common.ko
-    insmod /lib/modules/touch/gt9896s.ko
-    insmod /lib/modules/touch/gt9886.ko
+    start load_touch_driver
     # Subsystem dasar
     insmod /lib/modules/wifi/rfkill.ko
     insmod /lib/modules/wifi/cfg80211.ko
@@ -131,6 +129,14 @@ service prep_format /system/bin/sh /system/etc/prep_format.sh
 
 on property:servicemanager.ready=true
     setprop sys.boot_completed 1
+
+service load_touch_driver /system/bin/sh /system/etc/load_touch_driver.sh
+    class core
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    oneshot
+    disabled
 
 # Gatekeeper
 service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-service.trustonic
