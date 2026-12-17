@@ -100,6 +100,7 @@ nt37703a_fhdp_dsi_vdo_tm_tm_120hz_x6850.ko
 rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_x6850.ko
 rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_x6853.ko
 vtdr6126_fhdp_dsi_vdo_dsc_wxn_gvo_120hz_x6853.ko
+nt37703a_fhdp_dsi_vdo_tm_tm_120hz_x6860.ko
 mediatek_drm_v1.ko
 aee_rs.ko
 phy-generic.ko
