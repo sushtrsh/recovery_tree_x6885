@@ -18,7 +18,7 @@
 +    LOGERR("Unable to set twrp.prep_format.\n");
 +    return;
 +  }
-+  for (int i = 0; i < 100 && !android::base::GetBoolProperty("twrp.prep_format.done", false); i++)
++  for (int i = 0; i < 200 && !android::base::GetBoolProperty("twrp.prep_format.done", false); i++)
 +    usleep(100000);
 +  if (!android::base::GetBoolProperty("twrp.prep_format.done", false))
 +    LOGERR("Timed out waiting for init to release /vendor.\n");
