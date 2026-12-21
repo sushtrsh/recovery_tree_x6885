@@ -1,18 +1,19 @@
 diff --git a/bootable/recovery/partition.cpp b/bootable/recovery/partition.cpp
-index 6bf9be42f..cf0188cf7 100644
+index 6bf9be42f..c3302ecc9 100644
 --- a/bootable/recovery/partition.cpp
 +++ b/bootable/recovery/partition.cpp
-@@ -3340,8 +3340,15 @@ bool TWPartition::Update_Size(bool Display_Error) {
+@@ -3340,8 +3340,16 @@ bool TWPartition::Update_Size(bool Display_Error) {
  
  	if (Has_Data_Media) {
  		if (Mount(Display_Error)) {
 -			Used = backup_exclusions.Get_Folder_Size(Mount_Point);
 -			Backup_Size = Used;
-+			if (Is_Encrypted && !Is_Decrypted) {
-+				// [X6885] Before user 0 is decrypted, /data/user/0 contains
-+				// encrypted names and walking the whole tree can take minutes.
-+				// statfs already provided a usable size for the recovery UI.
-+				LOGINFO("Skipping recursive /data size scan before user decryption\n");
++			if (Is_Encrypted) {
++				// [X6885] Walking encrypted /data counts millions of files and
++				// can block both boot and the post-decrypt UI for minutes.
++				// statfs already provides usable sizes; actual backups still
++				// use backup_exclusions when tar runs.
++				LOGINFO("Skipping recursive /data size scan on encrypted data\n");
 +			} else {
 +				Used = backup_exclusions.Get_Folder_Size(Mount_Point);
 +				Backup_Size = Used;
