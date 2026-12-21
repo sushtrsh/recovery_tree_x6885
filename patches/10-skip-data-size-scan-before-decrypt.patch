@@ -1,0 +1,22 @@
+diff --git a/bootable/recovery/partition.cpp b/bootable/recovery/partition.cpp
+index 6bf9be42f..cf0188cf7 100644
+--- a/bootable/recovery/partition.cpp
++++ b/bootable/recovery/partition.cpp
+@@ -3340,8 +3340,15 @@ bool TWPartition::Update_Size(bool Display_Error) {
+ 
+ 	if (Has_Data_Media) {
+ 		if (Mount(Display_Error)) {
+-			Used = backup_exclusions.Get_Folder_Size(Mount_Point);
+-			Backup_Size = Used;
++			if (Is_Encrypted && !Is_Decrypted) {
++				// [X6885] Before user 0 is decrypted, /data/user/0 contains
++				// encrypted names and walking the whole tree can take minutes.
++				// statfs already provided a usable size for the recovery UI.
++				LOGINFO("Skipping recursive /data size scan before user decryption\n");
++			} else {
++				Used = backup_exclusions.Get_Folder_Size(Mount_Point);
++				Backup_Size = Used;
++			}
+ 			int bak = (int)(Used / 1048576LLU);
+ 			int fre = (int)(Free / 1048576LLU);
+ 			LOGINFO("Data backup size is %iMB, free: %iMB.\n", bak, fre);
