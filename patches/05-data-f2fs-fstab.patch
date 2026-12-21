@@ -1,0 +1,56 @@
+diff --git a/bootable/recovery/partitionmanager.cpp b/bootable/recovery/partitionmanager.cpp
+index 19cc4b15..a6b782e0 100755
+--- a/bootable/recovery/partitionmanager.cpp
++++ b/bootable/recovery/partitionmanager.cpp
+@@ -135,6 +135,43 @@ std::vector<users_struct> Users_List;
+ 
+ std::string additional_fstab = "/etc/additional.fstab";
+ 
++#include <fstream>
++#include <sstream>
++#include <string>
++#include <vector>
++
++// [X6885] Drop the ext4 /data fallback when an f2fs /data entry exists.
++static void Drop_Ext4_Data_Fallback(const std::string& path) {
++	std::ifstream in(path);
++	if (!in.is_open())
++		return;
++	std::vector<std::string> lines;
++	std::string line;
++	bool has_f2fs_data = false;
++	while (std::getline(in, line)) {
++		lines.push_back(line);
++		std::istringstream ss(line);
++		std::string src, mnt, fs;
++		if ((ss >> src >> mnt >> fs) && src[0] != '#' && mnt == "/data" && fs == "f2fs")
++			has_f2fs_data = true;
++	}
++	in.close();
++	if (!has_f2fs_data)
++		return;
++	std::ofstream out(path, std::ios::trunc);
++	if (!out.is_open())
++		return;
++	for (const auto& l : lines) {
++		std::istringstream ss(l);
++		std::string src, mnt, fs;
++		if ((ss >> src >> mnt >> fs) && src[0] != '#' && mnt == "/data" && fs == "ext4") {
++			LOGINFO("Dropping ext4 /data fallback from additional fstab\n");
++			continue;
++		}
++		out << l << "\n";
++	}
++}
++
+ TWPartitionManager::TWPartitionManager(void) {
+ 	mtp_was_enabled = false;
+ 	mtp_write_fd = -1;
+@@ -508,6 +545,7 @@ clear:
+ 		if (TWFunc::Find_Fstab(Fstab_Filename)) {
+ 			LOGINFO("Fstab: %s\n", Fstab_Filename.c_str());
+ 			TWFunc::copy_file(Fstab_Filename, additional_fstab, 0600, false);
++			Drop_Ext4_Data_Fallback(additional_fstab);
+ 			Fstab_Filename = additional_fstab;
+ 			property_set("fstab.additional", "1");
+ 			goto parse;

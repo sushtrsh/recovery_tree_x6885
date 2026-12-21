@@ -1,0 +1,22 @@
+diff --git a/bootable/recovery/partitionmanager.cpp b/bootable/recovery/partitionmanager.cpp
+index 19cc4b15..8ab60a10 100755
+--- a/bootable/recovery/partitionmanager.cpp
++++ b/bootable/recovery/partitionmanager.cpp
+@@ -526,7 +526,16 @@ clear:
+ 	if (odm) odm->UnMount(Display_Error);
+ 	if (recovery_mode)
+ 		Process_Keymaster_Version(ven, false);
+-	if (ven) ven->UnMount(Display_Error);
++	if (ven) {
++		if (android::base::GetBoolProperty("ro.twrp.wait_mcregistry", false)) {
++			for (int i = 0; i < 100; i++) {
++				if (android::base::GetBoolProperty("sys.fox.mcregistry.ready", false))
++					break;
++				usleep(50000);
++			}
++		}
++		ven->UnMount(Display_Error);
++	}
+ 	return true;
+ }
+ 

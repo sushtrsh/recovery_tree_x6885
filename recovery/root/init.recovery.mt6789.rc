@@ -1,0 +1,196 @@
+import /init.tee.rc
+
+on init
+    # Hold vendor unmount until mcRegistry is copied to /tmp
+    setprop ro.twrp.wait_mcregistry 1
+    restorecon /kmsg
+    restorecon_recursive /sys/devices/platform/soc/soc:mtk-leds
+    restorecon_recursive /sys/devices/platform/soc/soc:regulator-vibrator/leds/vibrator
+    restorecon /sys/devices/platform/soc/mt_usb/saving
+    # Writable fstab symlink
+    symlink /tmp/fstab /etc/fstab
+    # Wi-Fi sockets for OrangeFox GUI (must be wifi:wifi)
+    mkdir /tmp/recovery 0770 wifi wifi
+    mkdir /tmp/recovery/sockets 0770 wifi wifi
+    # Allow ICMP ping for the GUI network test
+    write /proc/sys/net/ipv4/ping_group_range "0 2147483647"
+    # dmsetup control node for Format Data
+    mkdir /dev/mapper 0755 root root
+    symlink /dev/device-mapper /dev/mapper/control
+    insmod /lib/modules/touch/adaptive-ts.ko
+    insmod /lib/modules/touch/focaltech_ft3683g.ko
+    insmod /lib/modules/touch/chipsemi_chsc5xxx_old.ko
+    start load_touch_driver
+    # Base modules
+    insmod /lib/modules/wifi/rfkill.ko
+    insmod /lib/modules/wifi/cfg80211.ko
+    # Connectivity bus and throttling
+    insmod /lib/modules/wifi/btif_drv.ko
+    insmod /lib/modules/wifi/mtk_low_battery_throttling.ko
+    insmod /lib/modules/wifi/connadp.ko
+    insmod /lib/modules/wifi/connfem.ko
+    # CCCI modem dependencies
+    insmod /lib/modules/wifi/rps_perf.ko
+    insmod /lib/modules/wifi/ccmni.ko
+    insmod /lib/modules/wifi/ccci_util_lib.ko
+    insmod /lib/modules/wifi/ccci_auxadc.ko
+    insmod /lib/modules/wifi/mtk_dynamic_loading_throttling.ko
+    insmod /lib/modules/wifi/mtk_mdpm.ko
+    insmod /lib/modules/wifi/mtk_pbm.ko
+    insmod /lib/modules/wifi/ccci_md_all.ko
+    # WMT core
+    insmod /lib/modules/wifi/wmt_drv.ko
+    export LD_LIBRARY_PATH /system/lib64:/vendor/lib64
+	setprop sys.usb.configfs 1
+	setprop sys.usb.controller "musb-hdrc"
+	setprop crypto.ready 1
+
+	start vendor.boot-default
+	
+on fs
+    wait /dev/block/platform/soc/11270000.ufshci
+    symlink /dev/block/platform/soc/11270000.ufshci /dev/block/bootdevice
+	install_keyring
+    # Persist mountpoint for mcDriverDaemon storage
+    wait /dev/block/by-name/persist 5
+    mkdir /mnt/vendor 0755 root root
+    mkdir /mnt/vendor/persist 0771 system system
+    # Persist is mounted later, on fstab.additional=1
+
+on property:fstab.additional=1
+    # Restore mobicore node ownership after vendor ueventd.rc is available
+    chown system system /dev/mobicore
+    chown system system /dev/mobicore-user
+    chmod 0660 /dev/mobicore
+    chmod 0660 /dev/mobicore-user
+    # Persist for the mcDriverDaemon registry
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist nosuid nodev noatime noauto_da_alloc,commit=1,nodelalloc
+    mkdir /mnt/vendor/persist/mcRegistry 0771 system system
+    mkdir /mnt/vendor/persist/mcRegistry/tee_logs 0771 system system
+    # nvdata/nvcfg for Wi-Fi calibration and MAC
+    mkdir /mnt/vendor/nvdata 0771 system system
+    mkdir /mnt/vendor/nvcfg 0771 system system
+    mount ext4 /dev/block/by-name/nvdata /mnt/vendor/nvdata nosuid nodev noatime
+    mount ext4 /dev/block/by-name/nvcfg /mnt/vendor/nvcfg nosuid nodev noatime
+    start mobicore
+    # Connectivity firmware and daemons
+    start wmt_loader
+    start wmt_launcher
+
+on property:vendor.connsys.driver.ready=yes
+    insmod /lib/modules/wifi/wmt_chrdev_wifi.ko
+    insmod /lib/modules/wifi/mddp.ko
+    insmod /lib/modules/wifi/wlan_drv_gen4m_6789.ko
+    # NVRAM props normally set by nvram_daemon
+    setprop vendor.service.nvram_init Ready
+    setprop vendor.service.wifi_nvram Ready
+    start wlan_assistant
+    # Bring up wlan0 for the supplicant
+    start wifi_poweron
+
+on property:ro.vendor.trustonic.ready=true
+    start vendor.gatekeeper-default
+    start vendor.keymint-trustonic
+
+# OrangeFox sets sys.fox.wlan.up=1 to start the supplicant
+on property:sys.fox.wlan.up=1
+    start wifi_poweron
+    start wpa_supplicant
+    setprop sys.fox.wlan.up 0
+
+on property:servicemanager.ready=true
+    setprop sys.boot_completed 1
+
+service load_touch_driver /system/bin/sh /system/etc/load_touch_driver.sh
+    class core
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    oneshot
+    disabled
+
+# Gatekeeper
+service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-service.trustonic
+	class early_hal
+	disabled
+    interface android.hardware.gatekeeper@1.0::IGatekeeper default
+    user system
+    group system
+    seclabel u:r:hal_gatekeeper_default:s0
+
+# Keymint
+service vendor.keymint-trustonic /vendor/bin/hw/android.hardware.security.keymint@3.0-service.trustonic --rkp_version=v1
+    class early_hal
+    disabled
+	interface android.hardware.keymaster@4.0::IKeymasterDevice default
+    interface android.hardware.keymaster@4.1::IKeymasterDevice default
+    user system
+	group system
+    seclabel u:r:hal_keymint_default:s0
+
+# MTK AIDL Boot HAL
+service vendor.boot-default /system/bin/hw/android.hardware.boot-service.mtk
+    class early_hal
+    user root
+    group root
+    interface aidl android.hardware.boot.IBootControl/default
+    seclabel u:r:hal_bootctl_default:s0
+
+# Health HAL override
+service vendor.health-default /system/bin/hw/android.hardware.health-service.example_recovery
+    class hal
+    user root
+    group root
+    capabilities WAKE_ALARM BLOCK_SUSPEND
+    file /dev/kmsg w
+    seclabel u:r:hal_health_default:s0
+    override
+
+# keystore2 override
+service keystore2 /system/bin/keystore2 /tmp/misc/keystore
+    class early_hal
+	interface aidl android.system.keystore2.IKeystoreService/default
+    user root
+    group root keystore readproc log
+    writepid /dev/cpuset/foreground/tasks
+    seclabel u:r:keystore:s0
+	override
+
+# Wi-Fi supplicant for OrangeFox GUI
+service wpa_supplicant /system/bin/wpa_supplicant \
+    -Dnl80211 -iwlan0 -O/tmp/recovery/sockets \
+    -c/vendor/etc/wifi/wpa_supplicant.conf
+    disabled
+    user root
+    group root wifi
+    seclabel u:r:recovery:s0
+
+# Connectivity daemons
+service wmt_loader /vendor/bin/wmt_loader
+    class early_hal
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    oneshot
+    disabled
+
+service wmt_launcher /vendor/bin/wmt_launcher -p /vendor/firmware/ -o 1
+    class early_hal
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+
+service wifi_poweron /system/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -d /sys/class/net/wlan0 ] && break; sleep 1; echo 1 > /dev/wmtWifi; done"
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    oneshot
+    disabled
+
+service wlan_assistant /vendor/bin/wlan_assistant
+    class early_hal
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
