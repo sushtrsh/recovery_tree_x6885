@@ -233,8 +233,8 @@ OF_REFRESH_ENCRYPTION_PROPS_BEFORE_FORMAT := 1
 OF_DEFAULT_KEYMASTER_VERSION := 4.1
 
 # Additional configs
-# Expose FOX Lab debug tools, including simulated GUI actions.
-OF_ENABLE_LAB := 1
+# FOX Lab debug tools (simulated GUI actions) disabled for normal builds.
+OF_ENABLE_LAB := 0
 OF_SUPPORT_VBMETA_AVB2_PATCHING := 1
 OF_FORCE_PREBUILT_KERNEL := 1
 OF_USE_GREEN_LED := 0
