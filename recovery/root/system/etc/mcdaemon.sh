@@ -18,6 +18,12 @@ if [ ! -f "$DST/020f0000000000000000000000000000.drbin" ]; then
 fi
 setprop sys.fox.mcregistry.ready 1
 
+# Pass only the trustlets that exist in this ROM's registry.
+set -- --P1 /mnt/vendor/persist/mcRegistry
+for f in "$DST"/*.drbin; do
+  [ -f "$f" ] && set -- "$@" -r "$f"
+done
+
 attempt=0
 while true; do
   attempt=$((attempt + 1))

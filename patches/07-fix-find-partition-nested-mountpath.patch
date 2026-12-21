@@ -1,0 +1,21 @@
+--- a/bootable/recovery/partitionmanager.cpp
++++ b/bootable/recovery/partitionmanager.cpp
+@@ -1137,6 +1137,18 @@
+       		return NULL;
+   	#endif
+ 
++	// Check exact mount points first. Get_Root_Path() reduces nested
++	// mount points such as /mnt/vendor/persist to /mnt.
++	string Match_Path = Path;
++	while (Match_Path.size() > 1 && Match_Path.back() == '/')
++		Match_Path.pop_back();
++	if (Is_NAS_Path(Path))
++		Match_Path = TW_NAS_MOUNT_POINT;
++	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
++		if ((*iter)->Mount_Point == Match_Path || (!(*iter)->Symlink_Mount_Point.empty() && (*iter)->Symlink_Mount_Point == Match_Path))
++			return (*iter);
++	}
++
+ 	if (Local_Path == "/system")
+ 		Local_Path = Get_Android_Root_Path();
+ 	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {

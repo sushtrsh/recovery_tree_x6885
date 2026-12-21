@@ -1,0 +1,50 @@
+--- a/bootable/recovery/recovery_utils/battery_utils.cpp
++++ b/bootable/recovery/recovery_utils/battery_utils.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include "recovery_utils/battery_utils.h"
+ 
++#include <mutex>
+ #include <stdint.h>
+ #include <unistd.h>
+ 
+@@ -34,20 +35,26 @@
+   using std::string_literals::operator""s;
+ 
+   auto service_name = IHealth::descriptor + "/default"s;
+-  std::shared_ptr<IHealth> health;
+-  if (AServiceManager_isDeclared(service_name.c_str())) {
+-    ndk::SpAIBinder binder(AServiceManager_waitForService(service_name.c_str()));
+-    health = IHealth::fromBinder(binder);
+-  }
+-  if (health == nullptr) {
+-    LOG(INFO) << "Unable to get AIDL health service, trying HIDL...";
+-    android::sp<HidlHealth> hidl_health = get_health_service();
+-    if (hidl_health != nullptr) {
+-      health = ndk::SharedRefBase::make<HealthShim>(hidl_health);
++  static std::mutex health_mutex;
++  static std::shared_ptr<IHealth> health;
++  {
++    std::lock_guard<std::mutex> lock(health_mutex);
++    if (health == nullptr) {
++      if (AServiceManager_isDeclared(service_name.c_str())) {
++        ndk::SpAIBinder binder(AServiceManager_waitForService(service_name.c_str()));
++        health = IHealth::fromBinder(binder);
++      }
++      if (health == nullptr) {
++        LOG(INFO) << "Unable to get AIDL health service, trying HIDL...";
++        android::sp<HidlHealth> hidl_health = get_health_service();
++        if (hidl_health != nullptr) {
++          health = ndk::SharedRefBase::make<HealthShim>(hidl_health);
++        }
++      }
++      if (health == nullptr) {
++        LOG(WARNING) << "No health implementation is found; assuming defaults";
++      }
+     }
+-  }
+-  if (health == nullptr) {
+-    LOG(WARNING) << "No health implementation is found; assuming defaults";
+   }
+ 
+   int wait_second = 0;
