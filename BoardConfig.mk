@@ -224,6 +224,8 @@ OF_ENABLE_WLAN := 1
 # dhcpdbg links against libnetutils.so, which OrangeFox does not copy into
 # the recovery ramdisk; without it dhcptool fails to load and DHCP never runs.
 BOARD_RECOVERY_IMAGE_PREPARE += cp -f $(TARGET_OUT_SHARED_LIBRARIES)/libnetutils.so $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/
+# Match the gadget function created in init.recovery.usb.rc.
+TARGET_USE_CUSTOM_LUN_FILE_PATH := /config/usb_gadget/g1/functions/mass_storage.usb0/lun.%d/file
 
 # Removable storage
 OF_ENABLE_USB_STORAGE := 1

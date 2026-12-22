@@ -34,6 +34,3 @@ tr_manifest             /tr_manifest    auto        ro                          
 
 # Use tranfs as cache
 /dev/block/by-name/tranfs    /cache      ext4    noatime,nosuid,nodev,discard                                   wait,check,formattable
-
-# USB OTG
-/devices/platform/soc/mt_usb*     /usbotg     auto    nosuid,nodev                                                    wait,voldmanaged=usbotg:auto
