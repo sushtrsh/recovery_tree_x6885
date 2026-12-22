@@ -1,13 +1,14 @@
 #!/system/bin/sh
 # [X6885] MediaTek Wi-Fi bring-up.
 #
-# wlan_assistant is the process that pushes NVRAM/calibration data into
-# /dev/wmtWifi. Without that exchange the WMT wlan_probe callback stays NULL
-# and every WIFI_write_on fails with "WMT turn on WIFI fail!".
+# wlan_assistant (started as its own init service) provides the WMT Wi-Fi
+# callback and writes NVRAM/calibration data through /dev/wmtWifi. Without it
+# WIFI_write_on fails with "WMT turn on WIFI fail!" and mtk_wcn_wlan_probe is
+# NULL.
 #
-# Run it from this service instead of a separate init service: this keeps the
-# service alive while the assistant daemon runs, and retries the WMT power-on
-# ioctl until the gen4m driver creates wlan0.
+# This service only requests WMT power-on and waits for the gen4m driver to
+# create wlan0. Keeping it separate means a blocked WMT ioctl cannot prevent
+# wlan_assistant from staying alive.
 
 WMT=/dev/wmtWifi
 
@@ -23,24 +24,19 @@ if [ ! -c "$WMT" ]; then
     exit 1
 fi
 
-/vendor/bin/wlan_assistant &
-assistant_pid=$!
-
-# Give wlan_assistant a moment to open the device and send NVRAM before the
-# first power-on attempt; the retry loop below covers slower devices.
+# Let init finish starting wlan_assistant before the first power-on request.
 sleep 2
 
 i=0
 while [ "$i" -lt 30 ]; do
     if [ -d /sys/class/net/wlan0 ]; then
         echo "[fox-wifi] wlan0 is ready" > /dev/kmsg
-        break
+        exit 0
     fi
     echo 1 > "$WMT" 2>/dev/null
     sleep 1
     i=$((i + 1))
 done
 
-# Keep the service (and therefore wlan_assistant) alive. init restarts this
-# service if the daemon exits unexpectedly.
-wait "$assistant_pid"
+echo "[fox-wifi] wlan0 did not appear; keeping WMT powered" > /dev/kmsg
+exit 0

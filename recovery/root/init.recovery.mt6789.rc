@@ -83,7 +83,9 @@ on property:vendor.connsys.driver.ready=yes
     # NVRAM props normally set by nvram_daemon
     setprop vendor.service.nvram_init Ready
     setprop vendor.service.wifi_nvram Ready
-    # wifi_bringup keeps wlan_assistant alive, then retries /dev/wmtWifi until wlan0 exists.
+    # wlan_assistant provides the WMT Wi-Fi callback and NVRAM exchange; it
+    # must stay running before WiFi power-on is requested.
+    start wlan_assistant
     start wifi_poweron
 
 on property:ro.vendor.trustonic.ready=true
@@ -170,8 +172,18 @@ service wmt_loader /vendor/bin/wmt_loader
     oneshot
     disabled
 
-service wmt_launcher /vendor/bin/wmt_launcher -m 4 -p /vendor/firmware/ -o 1
+service wmt_launcher /vendor/bin/wmt_launcher -p /vendor/firmware/ -o 1
     class early_hal
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+
+# Keep the WMT Wi-Fi callback/NVRAM daemon alive. Stock init starts this from
+# init.wlan_drv.rc as user wifi; recovery has no wifi passwd entry, so run as
+# root and rely on the permissive recovery domain.
+service wlan_assistant /vendor/bin/wlan_assistant
+    class core
     user root
     group root
     seclabel u:r:recovery:s0
