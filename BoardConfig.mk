@@ -222,6 +222,9 @@ OF_USE_DMCTL := 1
 # WLAN / network features
 OF_ENABLE_WLAN := 1
 
+# Removable storage
+OF_ENABLE_USB_STORAGE := 1
+
 # Casefolding
 OF_FORCE_CASEFOLDING := 1
 

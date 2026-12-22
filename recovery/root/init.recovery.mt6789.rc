@@ -50,7 +50,6 @@ on init
 on fs
     wait /dev/block/platform/soc/11270000.ufshci
     symlink /dev/block/platform/soc/11270000.ufshci /dev/block/bootdevice
-	install_keyring
     # Persist mountpoint for mcDriverDaemon storage
     wait /dev/block/by-name/persist 5
     mkdir /mnt/vendor 0755 root root
@@ -84,8 +83,7 @@ on property:vendor.connsys.driver.ready=yes
     # NVRAM props normally set by nvram_daemon
     setprop vendor.service.nvram_init Ready
     setprop vendor.service.wifi_nvram Ready
-    start wlan_assistant
-    # Bring up wlan0 for the supplicant
+    # wifi_bringup keeps wlan_assistant alive, then retries /dev/wmtWifi until wlan0 exists.
     start wifi_poweron
 
 on property:ro.vendor.trustonic.ready=true
@@ -157,9 +155,7 @@ service keystore2 /system/bin/keystore2 /tmp/misc/keystore
 	override
 
 # Wi-Fi supplicant for OrangeFox GUI
-service wpa_supplicant /system/bin/wpa_supplicant \
-    -Dnl80211 -iwlan0 -O/tmp/recovery/sockets \
-    -c/vendor/etc/wifi/wpa_supplicant.conf
+service wpa_supplicant /system/bin/sh /system/etc/wpa_supplicant_start.sh
     disabled
     user root
     group root wifi
@@ -174,22 +170,14 @@ service wmt_loader /vendor/bin/wmt_loader
     oneshot
     disabled
 
-service wmt_launcher /vendor/bin/wmt_launcher -p /vendor/firmware/ -o 1
+service wmt_launcher /vendor/bin/wmt_launcher -m 4 -p /vendor/firmware/ -o 1
     class early_hal
     user root
     group root
     seclabel u:r:recovery:s0
     disabled
 
-service wifi_poweron /system/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -d /sys/class/net/wlan0 ] && break; sleep 1; echo 1 > /dev/wmtWifi; done"
-    user root
-    group root
-    seclabel u:r:recovery:s0
-    oneshot
-    disabled
-
-service wlan_assistant /vendor/bin/wlan_assistant
-    class early_hal
+service wifi_poweron /system/bin/sh /system/etc/wifi_bringup.sh
     user root
     group root
     seclabel u:r:recovery:s0
