@@ -189,7 +189,7 @@ TW_CUSTOM_BATTERY_PATH := "/sys/class/power_supply/battery"
 
 # Additional configs
 TW_EXCLUDE_APEX := true
-TW_FRAMERATE := 120
+TW_FRAMERATE := 60
 TW_THEME := portrait_hdpi
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_LOAD_VENDOR_BOOT_MODULES := true
