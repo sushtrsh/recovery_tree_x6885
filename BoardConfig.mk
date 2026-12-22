@@ -221,6 +221,9 @@ OF_USE_DMCTL := 1
 
 # WLAN / network features
 OF_ENABLE_WLAN := 1
+# dhcpdbg links against libnetutils.so, which OrangeFox does not copy into
+# the recovery ramdisk; without it dhcptool fails to load and DHCP never runs.
+BOARD_RECOVERY_IMAGE_PREPARE += cp -f $(TARGET_OUT_SHARED_LIBRARIES)/libnetutils.so $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/
 
 # Removable storage
 OF_ENABLE_USB_STORAGE := 1
