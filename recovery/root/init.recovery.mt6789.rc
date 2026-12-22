@@ -14,6 +14,8 @@ on init
     mkdir /tmp/recovery/sockets 0770 wifi wifi
     # Allow ICMP ping for the GUI network test
     write /proc/sys/net/ipv4/ping_group_range "0 2147483647"
+    # Keep informational driver logs off the console/pstore (errors only).
+    write /proc/sys/kernel/printk "4 4 1 7"
     # dmsetup control node for Format Data
     mkdir /dev/mapper 0755 root root
     symlink /dev/device-mapper /dev/mapper/control
