@@ -1,0 +1,36 @@
+--- a/bootable/recovery/etc/init.rc
++++ b/bootable/recovery/etc/init.rc
+@@ -227,33 +227,3 @@
+     write /sys/class/android_usb/android0/functions fastboot
+     write /sys/class/android_usb/android0/enable 1
+     setprop sys.usb.state ${sys.usb.config}
+-
+-# Configfs triggers
+-on property:sys.usb.config=none && property:sys.usb.configfs=1
+-    write /config/usb_gadget/g1/UDC "none"
+-    stop adbd
+-    stop fastbootd
+-    setprop sys.usb.ffs.ready 0
+-    rm /config/usb_gadget/g1/configs/b.1/f1
+-    setprop sys.usb.state ${sys.usb.config}
+-
+-on property:sys.usb.config=sideload && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
+-    write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.adb.pid}
+-    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
+-    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+-    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+-    setprop sys.usb.state ${sys.usb.config}
+-
+-on property:sys.usb.config=adb && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
+-    write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.adb.pid}
+-    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
+-    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+-    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+-    setprop sys.usb.state ${sys.usb.config}
+-
+-on property:sys.usb.config=fastboot && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
+-    write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.fastboot.pid}
+-    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "fastboot"
+-    symlink /config/usb_gadget/g1/functions/ffs.fastboot /config/usb_gadget/g1/configs/b.1/f1
+-    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+-    setprop sys.usb.state ${sys.usb.config}
