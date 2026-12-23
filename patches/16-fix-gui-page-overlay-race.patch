@@ -1,0 +1,152 @@
+diff --git a/bootable/recovery/gui/pages.cpp b/bootable/recovery/gui/pages.cpp
+index 58f93e748..42da59c8b 100755
+--- a/bootable/recovery/gui/pages.cpp
++++ b/bootable/recovery/gui/pages.cpp
+@@ -48,6 +48,12 @@
+ #include <functional>
+ #include <thread>
+ 
++// Guards page/overlay state against concurrent mutation from the GUI action
++// thread (page/overlay switches, var-change notifications) while the render
++// thread iterates mCurrentPage/mOverlays/mRenders. Recursive because page
++// actions and deferred callbacks can re-enter page management on one thread.
++static std::recursive_mutex g_page_state_mutex;
++
+ 
+ #include <ziparchive/zip_archive.h>
+ #include "ZipUtil.h"
+@@ -1980,6 +1986,7 @@ PageSet* PageManager::FindPackage(std::string name)
+ 
+ PageSet* PageManager::SelectPackage(std::string name)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	LOGINFO("Switching packages (%s)\n", name.c_str());
+ 	PageSet* tmp;
+ 
+@@ -1998,6 +2005,7 @@ PageSet* PageManager::SelectPackage(std::string name)
+ 
+ int PageManager::ReloadPackage(std::string name, std::string package)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	std::map<std::string, PageSet*>::iterator iter;
+ 
+ 	mReloadTheme = false;
+@@ -2027,6 +2035,7 @@ int PageManager::ReloadPackage(std::string name, std::string package)
+ 
+ void PageManager::ReleasePackage(std::string name)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	std::map<std::string, PageSet*>::iterator iter;
+ 
+ 	iter = mPageSets.find(name);
+@@ -2042,6 +2051,7 @@ void PageManager::ReleasePackage(std::string name)
+ }
+ 
+ int PageManager::RunReload() {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	int ret_val = 0;
+ 	std::string theme_path, isPassOpen;
+ 
+@@ -2103,6 +2113,7 @@ void PageManager::SetStartPage(const std::string& page_name) {
+ 
+ int PageManager::ChangePage(std::string name)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	DataManager::SetValue("tw_operation_state", 0);
+ 	int ret = (mCurrentSet ? mCurrentSet->SetPage(name) : -1);
+ 	return ret;
+@@ -2110,16 +2121,20 @@ int PageManager::ChangePage(std::string name)
+ 
+ std::string PageManager::GetCurrentPage()
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return mCurrentSet ? mCurrentSet->GetCurrentPage() : "";
+ }
+ 
+ int PageManager::ChangeOverlay(std::string name)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
++	if (!mCurrentSet)
++		return -1;
+ 	if (name.empty())
+ 		return mCurrentSet->SetOverlay(NULL);
+ 	else
+ 	{
+-		Page* page = mCurrentSet ? mCurrentSet->FindPage(name) : NULL;
++		Page* page = mCurrentSet->FindPage(name);
+ 		return mCurrentSet->SetOverlay(page);
+ 	}
+ }
+@@ -2131,11 +2146,13 @@ const ResourceManager* PageManager::GetResources()
+ 
+ int PageManager::IsCurrentPage(Page* page)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->IsCurrentPage(page) : 0);
+ }
+ 
+ int PageManager::Render(void)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	if (blankTimer.isScreenOff())
+ 		return 0;
+ 
+@@ -2277,6 +2294,7 @@ void gui_toast(const std::string& text, int frames)
+ 
+ int PageManager::Update(void)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	// Run any work marshalled from other threads first, on the GUI thread, so it
+ 	// can safely mutate page/overlay state (e.g. WLAN worker page refresh/toast).
+ 	RunDeferredActions();
+@@ -2305,42 +2323,50 @@ int PageManager::Update(void)
+ 
+ int PageManager::NotifyTouch(TOUCH_STATE state, int x, int y)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->NotifyTouch(state, x, y) : -1);
+ }
+ 
+ int PageManager::NotifyKey(int key, bool down)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->NotifyKey(key, down) : -1);
+ }
+ 
+ int PageManager::NotifyCharInput(int ch)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->NotifyCharInput(ch) : -1);
+ }
+ 
+ int PageManager::SetKeyBoardFocus(int inFocus)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->SetKeyBoardFocus(inFocus) : -1);
+ }
+ 
+ int PageManager::NotifyVarChange(std::string varName, std::string value)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	return (mCurrentSet ? mCurrentSet->NotifyVarChange(varName, value) : -1);
+ }
+ 
+ void PageManager::AddStringResource(std::string resource_source, std::string resource_name, std::string value)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	if (mCurrentSet)
+ 		mCurrentSet->AddStringResource(resource_source, resource_name, value);
+ }
+ 
+ void PageManager::MoveFocus(Page::Direction direction)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	if (mCurrentSet) mCurrentSet->MoveFocus(direction);
+ }
+ 
+ void PageManager::SelectFocusedElement(bool longPressed)
+ {
++	std::lock_guard<std::recursive_mutex> pg_lock(g_page_state_mutex);
+ 	if (mCurrentSet) mCurrentSet->SelectFocusedElement(longPressed);
+ }
+ 

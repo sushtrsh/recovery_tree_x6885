@@ -1,0 +1,102 @@
+--- a/bootable/recovery/wlan.cpp
++++ b/bootable/recovery/wlan.cpp
+@@ -288,6 +288,9 @@
+     SuppCmd("DISCONNECT");
+     usleep(500 * 1000);
+ 
++    gui_print("Flush old IP configuration...\n");
++    RunCommand("ip addr flush dev " + GetIface() + " 2>/dev/null");
++
+     gui_print("Remove old network config...\n");
+     std::string list_out;
+     if (SuppCmd("LIST_NETWORKS", list_out)) {
+@@ -399,16 +402,29 @@
+ 
+     // Wait for association via supplicant events instead of polling STATUS on a
+     // fixed 1s cadence: each iteration blocks up to 1.5s for a relevant event,
+-    // then confirms the SSID via STATUS. Bounded to ~15s worst case but returns
+-    // the instant CTRL-EVENT-CONNECTED lands.
++    // then confirms the SSID via STATUS. Switching networks can take much
++    // longer than a fresh connect (scan + auth + 4-way handshake), so allow up
++    // to ~48s and only bail out early on a definitive authentication failure.
++    const int max_tries = 24;
+     bool completed = false;
++    bool auth_failed = false;
+ 
+-    for (int tries = 0; tries < 12 && !completed; ++tries) {
++    for (int tries = 0; tries < max_tries && !completed && !auth_failed; ++tries) {
+         std::string ev;
+         bool got_event = SuppWaitEvent({"CTRL-EVENT-CONNECTED", "CTRL-EVENT-DISCONNECTED",
+-                                        "CTRL-EVENT-ASSOC-REJECT", "CTRL-EVENT-AUTH-REJECT"},
++                                        "CTRL-EVENT-ASSOC-REJECT", "CTRL-EVENT-AUTH-REJECT",
++                                        "CTRL-EVENT-SSID-TEMP-DISABLED"},
+                                        1500, ev);
+ 
++        if (got_event &&
++            (ev.find("SSID-TEMP-DISABLED") != std::string::npos ||
++             ev.find("4-Way Handshake failed") != std::string::npos ||
++             ev.find("pre-shared key may be incorrect") != std::string::npos)) {
++            gui_print("WLAN: authentication failed (wrong password?)\n");
++            auth_failed = true;
++            break;
++        }
++
+         std::string status;
+         if (SuppCmd("STATUS", status)) {
+             std::istringstream iss(status);
+@@ -423,7 +439,7 @@
+                     current_ssid = line.substr(5);
+             }
+ 
+-            gui_print("Connection state: %s (%d/12)\n", wpa_state.c_str(), tries);
++            gui_print("Connection state: %s (%d/%d)\n", wpa_state.c_str(), tries, max_tries);
+ 
+             if (wpa_state == "COMPLETED" && current_ssid == ssid) {
+                 completed = true;
+@@ -438,6 +454,8 @@
+     if (!completed) {
+         gui_print(" \n");
+         gui_print("WLAN: association failed\n");
++        // Stop supplicant from retrying in the background after a failed attempt.
++        SuppCmd("DISCONNECT");
+         DataManager::SetValue("wlan_connect_text", "Failed");
+         DataManager::SetValue("wlan_connect_done", 0);
+         DataManager::SetValue("tw_wlan_connected", 0);
+@@ -629,6 +647,9 @@
+     SuppCmd("DISCONNECT");
+     usleep(500 * 1000);
+ 
++    gui_print("Flush old IP configuration...\n");
++    RunCommand("ip addr flush dev " + GetIface() + " 2>/dev/null");
++
+     gui_print("Remove old network config...\n");
+     std::string list_out;
+ 
+@@ -742,7 +763,7 @@
+     }
+ 
+     int tries = 0;
+-    const int max_tries = 10;
++    const int max_tries = 16;
+     bool completed = false;
+     bool saw_transition = false;
+ 
+@@ -777,6 +798,7 @@
+ 
+     if (!completed) {
+         gui_print("WLAN: saved association failed\n");
++        SuppCmd("DISCONNECT");
+         DataManager::SetValue("wlan_connect_text", "Failed");
+         DataManager::SetValue("wlan_connect_done", 0);
+         DataManager::SetValue("tw_wlan_connected", 0);
+@@ -1464,6 +1486,10 @@
+         return false;
+     }
+ 
++    // Drop any lease/address left over from the previous network so a stale IP
++    // can never be reported as "connected" on the new one.
++    RunCommand("ip addr flush dev " + iface + " 2>/dev/null");
++
+     return RunCommand(dhcptool + " " + iface + " >/tmp/dhcptool.log 2>&1");
+ }
+ 
