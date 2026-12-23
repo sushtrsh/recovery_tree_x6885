@@ -256,7 +256,7 @@ recovery_only(`
   allow recovery unlabeled:lnk_file create_file_perms;
   # Raw images (nvram, persist, frp) are flashed/backed up through the by-name nodes.
   allow recovery block_device:blk_file rw_file_perms;
-  # USB mass storage's kernel file-storage worker reads and writes the exposed
+  # USB mass storage kernel file-storage worker reads and writes the exposed
   # block device even though only the recovery domain is permissive.
   allow kernel block_device:blk_file { read write open getattr lock };
 ')
