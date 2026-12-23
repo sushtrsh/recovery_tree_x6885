@@ -1,0 +1,15 @@
+--- a/bootable/recovery/gui/wlan.cpp
++++ b/bootable/recovery/gui/wlan.cpp
+@@ -27,11 +27,8 @@
+ 	if (!child) {
+ 		LOGERR("GUIWlan: could not find <connected> node\n");
+ 	} else {
+-		LOGINFO("GUIWlan: found <connected> node\n");
+ 		mConnectedImg = LoadAttrImage(child, "img");
+-		if (mConnectedImg)
+-			LOGINFO("GUIWlan: connected image loaded\n");
+-		else
++		if (!mConnectedImg)
+ 			LOGERR("GUIWlan: failed to load connected image resource\n");
+ 	}
+ 
