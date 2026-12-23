@@ -1,0 +1,129 @@
+--- a/bootable/recovery/wlan.cpp
++++ b/bootable/recovery/wlan.cpp
+@@ -284,6 +284,10 @@
+     gui_print("Encryption: %s (key_mgmt: %s)\n", enc.c_str(), key_mgmt.c_str());
+     gui_print(" \n");
+ 
++    gui_print("Disconnect current WLAN state...\n");
++    SuppCmd("DISCONNECT");
++    usleep(500 * 1000);
++
+     gui_print("Remove old network config...\n");
+     std::string list_out;
+     if (SuppCmd("LIST_NETWORKS", list_out)) {
+@@ -442,6 +446,57 @@
+         return false;
+     }
+ 
++    /*
++     * Association already proved the PSK is valid. Persist the credentials
++     * before DHCP so a DHCP failure cannot make the network look unsaved and
++     * force the user to enter the password again.
++     */
++    EnsureTmpLayout();
++
++    std::string saved;
++    ReadFile(WLAN_SAVED_FILE, saved);
++
++    bool already_saved = false;
++    std::istringstream iss_saved(saved);
++    std::string saved_line;
++
++    while (std::getline(iss_saved, saved_line)) {
++        if (Trim(saved_line) == ssid) {
++            already_saved = true;
++            break;
++        }
++    }
++
++    if (!already_saved) {
++        if (!saved.empty() && saved[saved.size() - 1] != '\n')
++            saved += "\n";
++
++        saved += ssid + "\n";
++
++        if (WriteFile(WLAN_SAVED_FILE, saved)) {
++            gui_print("WLAN: saved network: %s\n", ssid.c_str());
++        } else {
++            gui_print("WLAN: failed to write saved network file\n");
++        }
++    } else {
++        gui_print("WLAN: network already saved: %s\n", ssid.c_str());
++    }
++
++    if (OF_SaveEncryptedNetwork(ssid, pass, enc)) {
++        gui_print("WLAN: encrypted credentials saved for: %s\n", ssid.c_str());
++    } else {
++        gui_print("WLAN: failed to save encrypted credentials for: %s\n", ssid.c_str());
++    }
++
++    RefreshSaved();
++
++    std::string saved_debug;
++    if (ReadFile(WLAN_SAVED_FILE, saved_debug)) {
++        gui_print("WLAN: saved.txt after refresh:\n%s", saved_debug.c_str());
++    } else {
++        gui_print("WLAN: saved.txt missing after refresh\n");
++    }
++
+     DataManager::SetValue("wlan_connect_text", "Getting IP-Address");
+     DataManager::SetValue("wlan_connect_done", 0);
+ 
+@@ -503,57 +558,6 @@
+         return false;
+     }
+ 
+-    /*
+-     * UI-side saved WLAN handling.
+-     * This does not depend on wpa_supplicant.conf.
+-     * If the connection worked, add the SSID to /tmp/wlan/saved.txt.
+-     */
+-    EnsureTmpLayout();
+-
+-    std::string saved;
+-    ReadFile(WLAN_SAVED_FILE, saved);
+-
+-    bool already_saved = false;
+-    std::istringstream iss_saved(saved);
+-    std::string saved_line;
+-
+-    while (std::getline(iss_saved, saved_line)) {
+-        if (Trim(saved_line) == ssid) {
+-            already_saved = true;
+-            break;
+-        }
+-    }
+-
+-    if (!already_saved) {
+-        if (!saved.empty() && saved[saved.size() - 1] != '\n')
+-            saved += "\n";
+-
+-        saved += ssid + "\n";
+-
+-        if (WriteFile(WLAN_SAVED_FILE, saved)) {
+-            gui_print("WLAN: saved network: %s\n", ssid.c_str());
+-        } else {
+-            gui_print("WLAN: failed to write saved network file\n");
+-        }
+-    } else {
+-        gui_print("WLAN: network already saved: %s\n", ssid.c_str());
+-    }
+-
+-    if (OF_SaveEncryptedNetwork(ssid, pass, enc)) {
+-        gui_print("WLAN: encrypted credentials saved for: %s\n", ssid.c_str());
+-    } else {
+-        gui_print("WLAN: failed to save encrypted credentials for: %s\n", ssid.c_str());
+-    }
+-
+-    RefreshSaved();
+-
+-    std::string saved_debug;
+-    if (ReadFile(WLAN_SAVED_FILE, saved_debug)) {
+-        gui_print("WLAN: saved.txt after refresh:\n%s", saved_debug.c_str());
+-    } else {
+-        gui_print("WLAN: saved.txt missing after refresh\n");
+-    }
+-
+     DataManager::SetValue("tw_wlan_connected", 1);
+     DataManager::SetValue("wlan_connected_name", ssid);
+     // Remember the last network we connected to so "connect automatically" can
