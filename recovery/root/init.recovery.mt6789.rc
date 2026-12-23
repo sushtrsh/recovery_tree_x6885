@@ -100,6 +100,27 @@ on property:sys.fox.wlan.up=1
     start wpa_supplicant
     setprop sys.fox.wlan.up 0
 
+# Release /vendor before Format Data (patches/11): the vendor services mapped
+# from super (wmt_launcher, TEE, Wi-Fi) make vendor_a busy and block
+# Unmap_Super_Devices.
+on property:twrp.prep_format=1
+    stop mobicore
+    stop vendor.gatekeeper-default
+    stop vendor.keymint-trustonic
+    stop wpa_supplicant
+    stop wifi_poweron
+    stop wlan_assistant
+    stop wmt_launcher
+    stop wmt_loader
+    start prep_format
+
+service prep_format /system/bin/sh /system/etc/prep_format.sh
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    oneshot
+    disabled
+
 on property:servicemanager.ready=true
     setprop sys.boot_completed 1
 

@@ -1,0 +1,59 @@
+--- a/bootable/recovery/partitionmanager.cpp
++++ b/bootable/recovery/partitionmanager.cpp
+@@ -2114,6 +2114,25 @@
+ 	}
+ }
+ 
++// Format Data has to unmap every dynamic partition (Check_Pending_Merges), but
++// MTK vendor daemons started while /vendor was mounted from super (for example
++// wmt_launcher) keep vendor_a busy. Ask init to stop them and release /vendor
++// before the dynamic partitions are unmapped.
++static void ReleaseVendorForFormat() {
++	LOGINFO("Releasing /vendor before Format Data.\n");
++	android::base::SetProperty("twrp.prep_format.done", "0");
++	// Go through 0 so the trigger fires again on a second Format Data in the same boot.
++	android::base::SetProperty("twrp.prep_format", "0");
++	if (!android::base::SetProperty("twrp.prep_format", "1")) {
++		LOGERR("Unable to set twrp.prep_format.\n");
++		return;
++	}
++	for (int i = 0; i < 200 && !android::base::GetBoolProperty("twrp.prep_format.done", false); i++)
++		usleep(100000);
++	if (!android::base::GetBoolProperty("twrp.prep_format.done", false))
++		LOGERR("Timed out waiting for init to release /vendor.\n");
++}
++
+ int TWPartitionManager::Format_Data(void) {
+ 	if (TWFunc::Block_Operations_Until_Reboot())
+ 		return false;
+@@ -2124,6 +2143,7 @@
+ 		metadata->UnMount(false);
+ 
+ 	if (dat != NULL) {
++		ReleaseVendorForFormat();
+ 		#ifdef OF_REFRESH_ENCRYPTION_PROPS_BEFORE_FORMAT
+ 		Update_Encryption_Props_Before_Format(); // call here, because it must run before Unmap_Super_Devices is executed
+ 		#endif
+--- a/bootable/recovery/partition.cpp
++++ b/bootable/recovery/partition.cpp
+@@ -2324,7 +2324,19 @@
+ 	gui_print("DEBUG: Format_Target_File_System=%s\n", the_wipe_fs.c_str());
+ #endif
+ 
+-	if (Wipe(the_wipe_fs)) {
++	// Format Data must recreate the filesystem, even if "rm -rf" is enabled;
++	// rm -rf needs a mountable filesystem, which is gone once the metadata
++	// encryption mapping has been deleted.
++	int saved_rm_rf = 0;
++	DataManager::GetValue(TW_RM_RF_VAR, saved_rm_rf);
++	const bool saved_use_rm_rf = Use_Rm_Rf;
++	DataManager::SetValue(TW_RM_RF_VAR, 0);
++	Use_Rm_Rf = false;
++	const bool wiped = Wipe(the_wipe_fs);
++	DataManager::SetValue(TW_RM_RF_VAR, saved_rm_rf);
++	Use_Rm_Rf = saved_use_rm_rf;
++
++	if (wiped) {
+ 		Has_Data_Media = Save_Data_Media;
+ 		DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+ #ifndef TW_OEM_BUILD
